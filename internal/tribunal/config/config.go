@@ -22,7 +22,7 @@ import (
 // vendored fleet roster (internal/sharedcatalog) and is checked against it by
 // TestDefaultPanelIsRosterBacked. Agy takes a model ID as printed by
 // `agy models`, not a display name.
-const DefaultPanel = "claude/claude-opus-5,codex/gpt-5.6-sol,agy/gemini-3.8-flash-medium"
+const DefaultPanel = "claude/claude-opus-5-5,codex/gpt-6-sol,agy/gemini-4-neon-medium"
 
 type Limits struct {
 	Passes           int           `toml:"passes" json:"passes"`

@@ -87,10 +87,10 @@ The exact grammar is `adapter/model[@persona]`, comma-separated. Model names may
 
 ```bash
 tribunal review proposal.md \
-  --panel 'claude/claude-opus-5,codex/gpt-5.6-sol,agy/gemini-3.8-flash-medium'
+  --panel 'claude/claude-opus-5-5,codex/gpt-6-sol,agy/gemini-4-neon-medium'
 ```
 
-Name the model ID the provider itself reports — `agy models` prints `gemini-3.8-flash-medium`, not its display name — and use `tribunal models` when in doubt.
+Name the model ID the provider itself reports — `agy models` prints `gemini-4-neon-medium`, not its display name — and use `tribunal models` when in doubt.
 
 The default panel uses those three adapter families with weight `1.0` and the `plain` persona. A panel must retain a majority quorum with at least two valid reviewers. Missing or malformed reviewers are reported as degraded; they are never silently replaced.
 
@@ -188,7 +188,7 @@ Trusted user configuration is `~/.config/tribunal/config.toml`. Workspace `.trib
 
 ```toml
 schema_version = 1
-panel = "claude/claude-opus-5,codex/gpt-5.6-sol,agy/gemini-3.8-flash-medium"
+panel = "claude/claude-opus-5-5,codex/gpt-6-sol,agy/gemini-4-neon-medium"
 # panel_policy = "balanced"   # compose the panel from [[models]] instead
 kind = "generic"
 
@@ -225,7 +225,7 @@ api_key_env = "MISTRAL_API_KEY"
 
 ```bash
 tribunal review proposal.md \
-  --panel 'claude/claude-opus-5,codex/gpt-5.6-sol,openai-compatible/mistral-large-latest'
+  --panel 'claude/claude-opus-5-5,codex/gpt-6-sol,openai-compatible/mistral-large-latest'
 ```
 
 `mistral-acp` panels against Mistral's `vibe-acp` binary — the ACP-over-stdio
@@ -251,7 +251,7 @@ vibe --setup
 
 ```bash
 tribunal review proposal.md \
-  --panel 'claude/claude-opus-5,codex/gpt-5.6-sol,mistral-acp/mistral-large-latest'
+  --panel 'claude/claude-opus-5-5,codex/gpt-6-sol,mistral-acp/mistral-large-latest'
 ```
 
 This adapter mirrors the fleet's other ACP integrations — cephalopod-ai/tagteam's
@@ -276,7 +276,7 @@ features stay off because Tribunal owns the deliberation contract:
 
 ```bash
 tribunal review proposal.md \
-  --panel 'claude/claude-opus-5,codex/gpt-5.6-sol,grok/grok-4.6'
+  --panel 'claude/claude-opus-5-5,codex/gpt-6-sol,grok/grok-4.6'
 ```
 
 The packet is streamed through `--prompt-file /dev/stdin`, so it is never
