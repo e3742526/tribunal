@@ -1,6 +1,10 @@
 # Contributing
 
-Tribunal requires Go 1.25.13 or newer. Inspect `AGENTS.md`, `docs/ARCHITECTURE.md`,
+The module keeps Go 1.25.13 as its language minimum. For builds and checks,
+use the Go 1.26.12 toolchain selected by `go.mod` or a newer patched release.
+Confirm the selected version with `go version` before running the checks.
+
+Inspect `AGENTS.md`, `docs/ARCHITECTURE.md`,
 the relevant ADRs, nearby implementation, and tests before changing behavior.
 
 ```bash
