@@ -5,11 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"sort"
 	"strings"
 	"sync"
 
+	"github.com/e3742526/tribunal/internal/acpwire"
 	"github.com/e3742526/tribunal/internal/sharedcatalog"
 )
 
@@ -80,7 +82,7 @@ func (r *Registry) DiscoverModels(ctx context.Context, workdir string, defaults 
 			if strings.TrimSpace(live.Default) != "" {
 				entries[index].Default = strings.TrimSpace(live.Default)
 			}
-			entries[index].Models = uniqueModels(live.Models, entries[index].Default)
+			entries[index].Models = sharedcatalog.UniqueModels(live.Models, entries[index].Default)
 		}(index, discoverer)
 	}
 	wg.Wait()
@@ -100,28 +102,8 @@ func fallbackModelCatalog(adapter, configuredDefault string) ModelCatalogEntry {
 		Adapter: adapter,
 		Source:  source,
 		Default: strings.TrimSpace(configuredDefault),
-		Models:  uniqueModels(models, configuredDefault),
+		Models:  sharedcatalog.UniqueModels(models, configuredDefault),
 	}
-}
-
-func uniqueModels(models []string, extras ...string) []string {
-	result := make([]string, 0, len(models)+len(extras))
-	seen := map[string]bool{}
-	add := func(value string) {
-		value = strings.TrimSpace(value)
-		if value == "" || seen[value] {
-			return
-		}
-		seen[value] = true
-		result = append(result, value)
-	}
-	for _, model := range models {
-		add(model)
-	}
-	for _, model := range extras {
-		add(model)
-	}
-	return result
 }
 
 // DiscoverModels asks a vendor CLI for its own model list. Only the adapters
@@ -134,7 +116,7 @@ func (a *Subprocess) DiscoverModels(ctx context.Context, workdir string) (ModelD
 		if err != nil {
 			return ModelDiscovery{}, err
 		}
-		models := parseTabularModelList(out)
+		models := sharedcatalog.ParseAgyModelList(out)
 		if len(models) == 0 {
 			return ModelDiscovery{}, fmt.Errorf("agy models returned no parseable model IDs")
 		}
@@ -144,7 +126,7 @@ func (a *Subprocess) DiscoverModels(ctx context.Context, workdir string) (ModelD
 		if err != nil {
 			return ModelDiscovery{}, err
 		}
-		models, defaultModel := parseGrokModelList(out)
+		models, defaultModel := sharedcatalog.ParseGrokModelList(out)
 		if len(models) == 0 {
 			return ModelDiscovery{}, fmt.Errorf("grok models returned no parseable model IDs")
 		}
@@ -154,11 +136,30 @@ func (a *Subprocess) DiscoverModels(ctx context.Context, workdir string) (ModelD
 	}
 }
 
+// Before the first review the state directory may not exist. Only probes
+// that actually launch a CLI need a private working directory. Never run
+// a provider in the document directory as a fallback.
+func discoveryDir(workdir string) (string, func(), error) {
+	if _, err := os.Stat(workdir); workdir == "" || !os.IsNotExist(err) {
+		return workdir, func() {}, nil
+	}
+	dir, err := os.MkdirTemp("", "tribunal-models-*")
+	if err != nil {
+		return "", nil, fmt.Errorf("create model discovery directory: %w", err)
+	}
+	return dir, func() { _ = os.RemoveAll(dir) }, nil
+}
+
 func (a *Subprocess) runModelList(ctx context.Context, workdir string, args ...string) ([]byte, error) {
 	binary, err := exec.LookPath(a.Binary)
 	if err != nil {
 		return nil, fmt.Errorf("%s model discovery is unavailable: %w", a.AdapterID, err)
 	}
+	workdir, cleanup, err := discoveryDir(workdir)
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
 	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Dir = workdir
 	cmd.Env = restrictedEnv()
@@ -169,40 +170,6 @@ func (a *Subprocess) runModelList(ctx context.Context, workdir string, args ...s
 		return nil, modelListError(a.AdapterID, output.Bytes(), err)
 	}
 	return output.Bytes(), nil
-}
-
-// parseTabularModelList reads `<model-id>\t<description>` lines, the shape
-// `agy models` prints. Lines without a tab carry no model ID and are skipped.
-func parseTabularModelList(raw []byte) []string {
-	var models []string
-	for _, line := range strings.Split(string(raw), "\n") {
-		model, _, ok := strings.Cut(strings.TrimSpace(line), "\t")
-		if ok {
-			models = append(models, strings.TrimSpace(model))
-		}
-	}
-	return uniqueModels(models)
-}
-
-// parseGrokModelList reads `grok models` output: a bulleted list plus an
-// optional "Default model:" line.
-func parseGrokModelList(raw []byte) ([]string, string) {
-	var models []string
-	defaultModel := ""
-	for _, line := range strings.Split(string(raw), "\n") {
-		line = strings.TrimSpace(line)
-		if value, ok := strings.CutPrefix(line, "Default model:"); ok {
-			defaultModel = strings.TrimSpace(value)
-			continue
-		}
-		if !strings.HasPrefix(line, "* ") && !strings.HasPrefix(line, "- ") {
-			continue
-		}
-		model := strings.TrimSpace(line[2:])
-		model = strings.TrimSpace(strings.TrimSuffix(model, "(default)"))
-		models = append(models, model)
-	}
-	return uniqueModels(models), defaultModel
 }
 
 func modelListError(adapter string, output []byte, err error) error {
@@ -244,6 +211,11 @@ func (a *MistralAcp) DiscoverModels(ctx context.Context, workdir string) (ModelD
 	if err != nil {
 		return ModelDiscovery{}, fmt.Errorf("%s model discovery is unavailable: %w", a.ID(), err)
 	}
+	workdir, cleanup, err := discoveryDir(workdir)
+	if err != nil {
+		return ModelDiscovery{}, err
+	}
+	defer cleanup()
 	procCtx, stopProc := context.WithCancel(ctx)
 	defer stopProc()
 
@@ -269,9 +241,9 @@ func (a *MistralAcp) DiscoverModels(ctx context.Context, workdir string) (ModelD
 		return ModelDiscovery{}, fmt.Errorf("%s model discovery could not start: %w", a.ID(), err)
 	}
 
-	rpc := newACPRPC(stdin)
+	rpc := acpwire.New(stdin)
 	serveDone := make(chan error, 1)
-	go func() { serveDone <- rpc.serve(stdout) }()
+	go func() { serveDone <- rpc.Serve(stdout) }()
 	var reapOnce sync.Once
 	reap := func() {
 		reapOnce.Do(func() {
@@ -287,7 +259,7 @@ func (a *MistralAcp) DiscoverModels(ctx context.Context, workdir string) (ModelD
 	if err != nil {
 		return ModelDiscovery{}, fmt.Errorf("%s model discovery %w", a.ID(), err)
 	}
-	defaultModel, models := acpModelConfig(session.ConfigOptions)
+	defaultModel, models := acpwire.ModelConfig(session.ConfigOptions)
 	if len(models) == 0 {
 		// Reap the agent before reading its diagnostic: nothing orders the
 		// child's stderr write against the session/new reply just consumed,

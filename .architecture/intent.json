@@ -74,8 +74,16 @@
       "allows": [
         "documents",
         "domain",
-        "sharedcatalog"
+        "sharedcatalog",
+        "acpwire"
       ]
+    },
+    {
+      "id": "acpwire",
+      "path": "internal/acpwire",
+      "owner": "maintainers",
+      "kind": "go-package",
+      "allows": []
     },
     {
       "id": "sharedcatalog",

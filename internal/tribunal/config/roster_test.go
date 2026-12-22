@@ -1,6 +1,7 @@
 package config
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -8,10 +9,7 @@ import (
 	"github.com/e3742526/tribunal/internal/tribunal/domain"
 )
 
-// TestDefaultPanelIsRosterBacked keeps the shipped panel and the vendored
-// fleet roster from drifting apart. A default naming a model the roster does
-// not carry — or an adapter the roster does not let hold a review seat —
-// would ship a panel the rest of the fleet does not recognize.
+// Check each shipped pair while keeping user-provided panel IDs open-ended.
 func TestDefaultPanelIsRosterBacked(t *testing.T) {
 	panel, err := domain.ParsePanel(DefaultPanel)
 	if err != nil {
@@ -25,8 +23,8 @@ func TestDefaultPanelIsRosterBacked(t *testing.T) {
 		if _, ok := sharedcatalog.LookupAdapter(reviewer.Adapter); !ok {
 			t.Errorf("default panel names adapter %q, which the shared roster does not carry", reviewer.Adapter)
 		}
-		if _, ok := sharedcatalog.LookupModel(reviewer.Model); !ok {
-			t.Errorf("default panel names model %q, which the shared roster does not carry", reviewer.Model)
+		if !slices.Contains(sharedcatalog.MaintainedModelsFor(reviewer.Adapter), reviewer.Model) {
+			t.Errorf("default panel names unmaintained pair %s/%s", reviewer.Adapter, reviewer.Model)
 		}
 		families[reviewer.Family] = true
 	}

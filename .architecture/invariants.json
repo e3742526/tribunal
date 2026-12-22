@@ -29,7 +29,8 @@
         "adapters",
         "storage",
         "configuration",
-        "sharedcatalog"
+        "sharedcatalog",
+        "acpwire"
       ],
       "sources": [
         "docs/ARCHITECTURE.md"

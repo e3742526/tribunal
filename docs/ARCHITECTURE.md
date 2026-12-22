@@ -11,6 +11,8 @@ flowchart LR
   APP --> STORE[durable storage adapter]
   DOCS --> DOMAIN
   MODELS --> DOMAIN
+  MODELS --> CATALOG[sharedcatalog]
+  MODELS --> WIRE[acpwire]
   STORE --> DOMAIN
 ```
 
@@ -55,8 +57,9 @@ consumes this stream in exact sequence/type/request-hash/revision order; see
 | `app` | Use-case orchestration and barriers | raw CLI parsing, vendor argv | domain + ports | Service methods |
 | `documents` | canonical packets/extraction/anchors/redaction | voting, model invocation | domain | Builder, Resolver |
 | `storage` | external durable state, locks, snapshots, ledgers | review policy, UI | domain | Store |
-| `adapters` | model/worker process and HTTP translation, plus provider model discovery | consensus, persistence policy | domain + document packet values, shared fleet roster | Registry, Adapter, ModelDiscoverer |
-| `sharedcatalog` | the fleet's canonical adapter/model roster, vendored byte-identically from e3742526/control-hooks `shared/model-catalog` | anything Tribunal-specific | nothing (standard library only) | Load, MaintainedModelsFor, MaintainedTargets |
+| `adapters` | model/worker process and HTTP translation, plus provider model discovery | consensus, persistence policy | domain + document packet values, sharedcatalog, acpwire | Registry, Adapter, ModelDiscoverer |
+| `sharedcatalog` | Embedded model roster and Agy/Grok list parsing | process policy | stdlib | MaintainedModelsFor, ParseAgyModelList, ParseGrokModelList |
+| `acpwire` | ACP stream framing and Vibe decoding | permissions, process launch, model acceptance | stdlib | New, Call, Serve, ModelConfig, MessageChunkText |
 | `config` | trusted layered configuration | execution | domain | Load, BuiltinRubric, ResolvePersona, ResolvePanelPolicy, PanelCatalog |
 | `cli` | parse/delegate/render | domain rules, persistence | app/config | NewRootCommand |
 | `tui` | read-only snapshot rendering | launch/edit logic | app snapshot port | RenderSnapshot |

@@ -3,6 +3,10 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -45,4 +49,42 @@ func TestDoctorHumanOutputShowsNonRunnableAdapterHint(t *testing.T) {
 	if report.SchemaVersion != 1 || len(report.Adapters) == 0 {
 		t.Fatalf("unexpected doctor JSON report: %+v", report)
 	}
+}
+
+func TestModelsCommandBeforeFirstWorkspace(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX fake CLI")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("PATH", home)
+	state := filepath.Join(home, "missing-state")
+	if err := os.WriteFile(filepath.Join(home, "agy"), []byte("#!/bin/sh\n[ \"$1\" = models ] || exit 1\nprintf 'new-id\\tNew Model\\n'\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	root := NewRootCommand()
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs([]string{"models", "--json", "--state-root", state})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("%v: %s", err, out.String())
+	}
+	var report app.ModelCatalogReport
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil || report.SchemaVersion != 1 {
+		t.Fatalf("invalid models report %s", out.String())
+	}
+	if _, err := os.Stat(state); !os.IsNotExist(err) {
+		t.Fatal("models initialized workspace state")
+	}
+	for _, entry := range report.Adapters {
+		if entry.Adapter == "agy" {
+			if entry.Error != "" || entry.Source != "cli" || !slices.Contains(entry.Models, "new-id") {
+				t.Fatalf("missing live result: %+v", entry)
+			}
+			return
+		}
+	}
+	t.Fatal("missing agy adapter")
 }
