@@ -2,6 +2,8 @@ module github.com/e3742526/tribunal
 
 go 1.25.13
 
+toolchain go1.26.12
+
 require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/golangci/misspell v0.8.0
