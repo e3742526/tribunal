@@ -5,13 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/e3742526/tribunal/internal/acpwire"
 	"github.com/e3742526/tribunal/internal/tribunal/domain"
 )
 
@@ -48,12 +48,12 @@ func TestAcpMessageChunkText(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			var update acpSessionUpdate
+			var update acpwire.SessionUpdate
 			if err := json.Unmarshal([]byte(tc.raw), &update); err != nil {
 				t.Fatalf("unmarshal: %v", err)
 			}
-			if got := acpMessageChunkText(update); got != tc.want {
-				t.Fatalf("acpMessageChunkText() = %q, want %q", got, tc.want)
+			if got := acpwire.MessageChunkText(update); got != tc.want {
+				t.Fatalf("acpwire.MessageChunkText() = %q, want %q", got, tc.want)
 			}
 		})
 	}
@@ -65,61 +65,6 @@ func TestSelectACPPermissionOutcomePrefersAllowOnce(t *testing.T) {
 	inner, ok := outcome["outcome"].(map[string]any)
 	if !ok || inner["outcome"] != "selected" || inner["optionId"] != "allow-once-1" {
 		t.Fatalf("outcome = %#v", outcome)
-	}
-}
-
-// --- acpRPC transport --------------------------------------------------
-
-func TestACPRPCCallMatchesResponseByID(t *testing.T) {
-	agentReader, clientWriter := io.Pipe()
-	clientReader, agentWriter := io.Pipe()
-	rpc := newACPRPC(clientWriter)
-	go func() { _ = rpc.serve(clientReader) }()
-
-	go func() {
-		reader := bufio.NewReader(agentReader)
-		line, err := reader.ReadString('\n')
-		if err != nil {
-			return
-		}
-		var req acpEnvelope
-		_ = json.Unmarshal([]byte(line), &req)
-		resp := acpEnvelope{JSONRPC: "2.0", ID: req.ID, Result: json.RawMessage(`{"ok":true}`)}
-		b, _ := json.Marshal(resp)
-		_, _ = agentWriter.Write(append(b, '\n'))
-	}()
-
-	result, err := rpc.call(context.Background(), "ping", map[string]any{"x": 1})
-	if err != nil {
-		t.Fatalf("call() error = %v", err)
-	}
-	if string(result) != `{"ok":true}` {
-		t.Fatalf("result = %s", result)
-	}
-}
-
-func TestACPRPCServeRejectsPendingCallOnEOF(t *testing.T) {
-	agentReader, clientWriter := io.Pipe()
-	clientReader, agentWriter := io.Pipe()
-	rpc := newACPRPC(clientWriter)
-	go func() { _ = rpc.serve(clientReader) }()
-	go func() { _, _ = io.Copy(io.Discard, agentReader) }()
-
-	errCh := make(chan error, 1)
-	go func() {
-		_, err := rpc.call(context.Background(), "ping", nil)
-		errCh <- err
-	}()
-	time.Sleep(20 * time.Millisecond)
-	_ = agentWriter.Close()
-
-	select {
-	case err := <-errCh:
-		if err == nil {
-			t.Fatal("expected an error when the peer's stream ends")
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("call() did not return after peer EOF")
 	}
 }
 

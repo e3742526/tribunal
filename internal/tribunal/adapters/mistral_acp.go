@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 
+	"github.com/e3742526/tribunal/internal/acpwire"
 	"github.com/e3742526/tribunal/internal/tribunal/domain"
 )
 
@@ -100,27 +102,27 @@ func (a *MistralAcp) Invoke(ctx context.Context, role Role, panelist domain.Pane
 		return Response{}, fmt.Errorf("%s invocation failed: %w", a.ID(), err)
 	}
 
-	rpc := newACPRPC(stdin)
+	rpc := acpwire.New(stdin)
 	limit := req.MaxOutputBytes
 	if limit <= 0 {
 		limit = 1 << 20
 	}
 	transcript := &acpBoundedTranscript{limit: limit}
-	rpc.onNotify = func(method string, params json.RawMessage) {
+	rpc.OnNotify = func(method string, params json.RawMessage) {
 		if method != "session/update" {
 			return
 		}
-		var update acpSessionUpdate
+		var update acpwire.SessionUpdate
 		if err := json.Unmarshal(params, &update); err != nil {
 			return
 		}
-		if text := acpMessageChunkText(update); text != "" && !transcript.append(text) {
+		if text := acpwire.MessageChunkText(update); text != "" && !transcript.append(text) {
 			// Output limit exceeded: stop the agent rather than let it keep
 			// streaming into memory.
 			stopProc()
 		}
 	}
-	rpc.onServerRequest = func(method string, params json.RawMessage) (any, error) {
+	rpc.OnServerRequest = func(method string, params json.RawMessage) (any, error) {
 		if method == "session/request_permission" {
 			return selectACPPermissionOutcome(params), nil
 		}
@@ -128,7 +130,7 @@ func (a *MistralAcp) Invoke(ctx context.Context, role Role, panelist domain.Pane
 	}
 
 	serveDone := make(chan error, 1)
-	go func() { serveDone <- rpc.serve(stdout) }()
+	go func() { serveDone <- rpc.Serve(stdout) }()
 
 	prompt := req.SystemPrompt + "\n\n" + req.Prompt
 	runErr := a.runTurn(procCtx, rpc, req.RunDir, panelist.Model, prompt, transcript)
@@ -146,72 +148,25 @@ func (a *MistralAcp) Invoke(ctx context.Context, role Role, panelist domain.Pane
 	return Response{Raw: raw, Text: strings.TrimSpace(string(raw)), Command: command}, nil
 }
 
-// acpNewSessionResult includes the session configuration advertised by
-// current Vibe ACP builds. Model selection is a regular session config
-// option, not the dedicated session/set_model method earlier builds carried.
-type acpNewSessionResult struct {
-	SessionID     string                   `json:"sessionId"`
-	ConfigOptions []acpSessionConfigOption `json:"configOptions"`
-}
-
-type acpSessionConfigOption struct {
-	ID           string                   `json:"id"`
-	CurrentValue string                   `json:"currentValue"`
-	Options      []acpSessionConfigChoice `json:"options"`
-}
-
-type acpSessionConfigChoice struct {
-	Value string `json:"value"`
-	Name  string `json:"name"`
-}
-
-// acpModelConfig reads the session's current model and the models it
-// advertises. Both are empty when the agent exposes no model option, which
-// callers must treat as "cannot select", never as "any model is fine".
-func acpModelConfig(options []acpSessionConfigOption) (string, []string) {
-	for _, option := range options {
-		if option.ID != "model" {
-			continue
-		}
-		models := make([]string, 0, len(option.Options))
-		for _, choice := range option.Options {
-			if value := strings.TrimSpace(choice.Value); value != "" {
-				models = append(models, value)
-			}
-		}
-		return strings.TrimSpace(option.CurrentValue), models
-	}
-	return "", nil
-}
-
-func acpModelAdvertised(models []string, wanted string) bool {
-	for _, model := range models {
-		if model == wanted {
-			return true
-		}
-	}
-	return false
-}
-
 // newACPSession performs the initialize -> session/new handshake and returns
 // the session together with the configuration it advertises.
-func (a *MistralAcp) newACPSession(ctx context.Context, rpc *acpRPC, cwd string) (acpNewSessionResult, error) {
-	if _, err := rpc.call(ctx, "initialize", map[string]any{
+func (a *MistralAcp) newACPSession(ctx context.Context, rpc *acpwire.Client, cwd string) (acpwire.NewSessionResult, error) {
+	if _, err := rpc.Call(ctx, "initialize", map[string]any{
 		"protocolVersion":    1,
 		"clientCapabilities": map[string]any{},
 	}); err != nil {
-		return acpNewSessionResult{}, fmt.Errorf("initialize failed: %w", err)
+		return acpwire.NewSessionResult{}, fmt.Errorf("initialize failed: %w", err)
 	}
-	raw, err := rpc.call(ctx, "session/new", map[string]any{
+	raw, err := rpc.Call(ctx, "session/new", map[string]any{
 		"cwd":        cwd,
 		"mcpServers": []any{},
 	})
 	if err != nil {
-		return acpNewSessionResult{}, fmt.Errorf("session/new failed: %w", err)
+		return acpwire.NewSessionResult{}, fmt.Errorf("session/new failed: %w", err)
 	}
-	var session acpNewSessionResult
+	var session acpwire.NewSessionResult
 	if err := json.Unmarshal(raw, &session); err != nil || strings.TrimSpace(session.SessionID) == "" {
-		return acpNewSessionResult{}, fmt.Errorf("session/new returned no sessionId")
+		return acpwire.NewSessionResult{}, fmt.Errorf("session/new returned no sessionId")
 	}
 	return session, nil
 }
@@ -227,18 +182,18 @@ func (a *MistralAcp) newACPSession(ctx context.Context, rpc *acpRPC, cwd string)
 // contract — a panel records which model reviewed a document — so a model
 // that the session does not advertise, or that it refuses to select, fails
 // the call rather than silently deliberating on an unknown model.
-func (a *MistralAcp) runTurn(ctx context.Context, rpc *acpRPC, cwd, model, prompt string, transcript *acpBoundedTranscript) error {
+func (a *MistralAcp) runTurn(ctx context.Context, rpc *acpwire.Client, cwd, model, prompt string, transcript *acpBoundedTranscript) error {
 	newSession, err := a.newACPSession(ctx, rpc, cwd)
 	if err != nil {
 		return fmt.Errorf("%s %w", a.ID(), err)
 	}
 	sessionID := newSession.SessionID
 
-	if _, err := rpc.call(ctx, "session/set_mode", map[string]any{"sessionId": sessionID, "modeId": a.sessionMode()}); err != nil {
+	if _, err := rpc.Call(ctx, "session/set_mode", map[string]any{"sessionId": sessionID, "modeId": a.sessionMode()}); err != nil {
 		return fmt.Errorf("%s could not enter read-only session mode %q, refusing to prompt in an unknown mode: %w", a.ID(), a.sessionMode(), err)
 	}
 
-	currentModel, availableModels := acpModelConfig(newSession.ConfigOptions)
+	currentModel, availableModels := acpwire.ModelConfig(newSession.ConfigOptions)
 	if model != "" && len(availableModels) == 0 {
 		// A session that advertises no model option gives no way to confirm
 		// which model answered: set_config_option on an unknown option may be
@@ -246,11 +201,11 @@ func (a *MistralAcp) runTurn(ctx context.Context, rpc *acpRPC, cwd, model, promp
 		// the run has no evidence of using. Refuse rather than prompt.
 		return fmt.Errorf("%s session advertises no model options, so model %q cannot be confirmed; refusing to prompt on an unconfirmed model", a.ID(), model)
 	}
-	if model != "" && !acpModelAdvertised(availableModels, model) {
+	if model != "" && !slices.Contains(availableModels, model) {
 		return fmt.Errorf("%s model %q is not advertised by the current session (offered: %s)", a.ID(), model, strings.Join(availableModels, ", "))
 	}
 	if model != "" && model != currentModel {
-		if _, err := rpc.call(ctx, "session/set_config_option", map[string]any{
+		if _, err := rpc.Call(ctx, "session/set_config_option", map[string]any{
 			"sessionId": sessionID,
 			"configId":  "model",
 			"value":     model,
@@ -259,7 +214,7 @@ func (a *MistralAcp) runTurn(ctx context.Context, rpc *acpRPC, cwd, model, promp
 		}
 	}
 
-	promptRaw, err := rpc.call(ctx, "session/prompt", map[string]any{
+	promptRaw, err := rpc.Call(ctx, "session/prompt", map[string]any{
 		"sessionId": sessionID,
 		"prompt":    []map[string]string{{"type": "text", "text": prompt}},
 	})
@@ -284,47 +239,6 @@ func (a *MistralAcp) runTurn(ctx context.Context, rpc *acpRPC, cwd, model, promp
 		}
 	}
 	return nil
-}
-
-// acpSessionUpdate is the subset of ACP's session/update notification this
-// adapter reads: the discriminant field ("sessionUpdate") and the assistant
-// text carried by agent_message_chunk updates.
-type acpSessionUpdate struct {
-	SessionID string `json:"sessionId"`
-	Update    struct {
-		Kind    string          `json:"sessionUpdate"`
-		Content json.RawMessage `json:"content"`
-		Text    json.RawMessage `json:"text"`
-	} `json:"update"`
-}
-
-func acpMessageChunkText(u acpSessionUpdate) string {
-	if u.Update.Kind != "agent_message_chunk" && u.Update.Kind != "agent_message_text" {
-		return ""
-	}
-	if text := acpContentText(u.Update.Content); text != "" {
-		return text
-	}
-	return acpContentText(u.Update.Text)
-}
-
-// acpContentText reads a ContentBlock's text whether it arrives as a bare
-// JSON string or as {"type":"text","text":"..."}.
-func acpContentText(raw json.RawMessage) string {
-	if len(raw) == 0 {
-		return ""
-	}
-	var s string
-	if err := json.Unmarshal(raw, &s); err == nil {
-		return s
-	}
-	var block struct {
-		Text string `json:"text"`
-	}
-	if err := json.Unmarshal(raw, &block); err == nil {
-		return block.Text
-	}
-	return ""
 }
 
 // acpPermissionOption mirrors PermissionOption from the ACP schema

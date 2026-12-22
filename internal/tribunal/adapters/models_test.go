@@ -2,9 +2,11 @@ package adapters
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/e3742526/tribunal/internal/sharedcatalog"
 	"github.com/e3742526/tribunal/internal/tribunal/domain"
 )
 
@@ -70,7 +72,7 @@ func TestUnwrapGrokPrefersStructuredOutput(t *testing.T) {
 }
 
 func TestParseGrokModelList(t *testing.T) {
-	models, defaultModel := parseGrokModelList([]byte("Available models:\n* grok-4.6 (default)\n- grok-4.5\nDefault model: grok-4.6\n"))
+	models, defaultModel := sharedcatalog.ParseGrokModelList([]byte("Available models:\n* grok-4.6 (default)\n- grok-4.5\nDefault model: grok-4.6\n"))
 	if defaultModel != "grok-4.6" {
 		t.Fatalf("default = %q", defaultModel)
 	}
@@ -80,7 +82,7 @@ func TestParseGrokModelList(t *testing.T) {
 }
 
 func TestParseTabularModelListSkipsProse(t *testing.T) {
-	models := parseTabularModelList([]byte("Models:\ngemini-3.8-flash-medium\tGemini 3.8 Flash (Medium)\ngemini-3.8-flash-high\tGemini 3.8 Flash (High)\n"))
+	models := sharedcatalog.ParseAgyModelList([]byte("Models:\ngemini-3.8-flash-medium\tGemini 3.8 Flash (Medium)\ngemini-3.8-flash-high\tGemini 3.8 Flash (High)\n"))
 	if len(models) != 2 || models[0] != "gemini-3.8-flash-medium" {
 		t.Fatalf("models = %#v", models)
 	}
@@ -112,6 +114,18 @@ func TestDiscoverModelsPreservesFallbacksAndWarnings(t *testing.T) {
 		entry := byAdapter[adapter]
 		if entry.Source != "maintained" || len(entry.Models) == 0 {
 			t.Errorf("%s = source %q, models %#v; want the vendored roster as fallback", adapter, entry.Source, entry.Models)
+		}
+	}
+	// A successful local digest check alone did not catch the missed roster update.
+	for adapter, ids := range map[string][]string{
+		"codex":  {"gpt-6-sol", "gpt-6.1-sol"},
+		"claude": {"claude-opus-5-5", "claude-sonnet-5-5"},
+		"grok":   {"grok-4.7"},
+	} {
+		for _, id := range ids {
+			if !slices.Contains(byAdapter[adapter].Models, id) {
+				t.Errorf("offline %s choices missing %s", adapter, id)
+			}
 		}
 	}
 	for _, adapter := range []string{"agy", "grok", "mistral-acp"} {

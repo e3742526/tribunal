@@ -360,3 +360,21 @@ go test -race ./...
 ```
 
 Architecture, contracts, ADRs, requirements, and test evidence are indexed in [docs/INDEX.md](docs/INDEX.md). Security reports should use GitHub private vulnerability reporting.
+
+## Shared Go release
+
+This repository vendors `internal/sharedcatalog` and `internal/acpwire` from
+`e3742526/control-hooks`. Edit the canonical sources there. Local
+`go test ./internal/sharedcatalog ./internal/acpwire` checks the pinned
+files offline. Compare against a trusted control-hooks checkout to find
+missed updates. Run these commands from that checkout.
+
+```sh
+python3 -m tools.sync_shared_catalog --check-consumer ../tribunal
+# After reviewing the change and checking for local edits
+python3 -m tools.sync_shared_catalog --vendor ../tribunal
+```
+
+The optional weekly workflow uses a trusted `CONTROL_HOOKS_REF`. The
+producer's `shared/README.md` describes access, check-only mode and optional
+update PRs. Each application still controls its own processes and permissions.
