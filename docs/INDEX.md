@@ -17,6 +17,12 @@
 - Living ledgers: [defects](build/defect-ledger.md), [plan changes](build/plan-changes.md)
   and [risk register](build/risk-register.md).
 
+## Finding and updating records
+
+- Consult [SPEC.md](SPEC.md) and [TEST_LEDGER.md](TEST_LEDGER.md). Cite the affected contract and distinguish fixture results from live provider checks.
+- For historical evidence, start with [the archive ledger](archive/LEDGER.md). Look up a named entry only for provenance. Exclude archived material from routine searches.
+- Before archiving, link unresolved items and closure criteria to the source path and revision. In handoffs, list changed paths, check results, skips and remaining risks.
+
 ## Historical records
 
 - [Archive ledger](archive/LEDGER.md): v0.1.0 gate records, session logs and the
