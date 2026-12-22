@@ -37,6 +37,9 @@ wins. Rationale and non-binding working practices live in
 4. `docs/INDEX.md`
 5. task-relevant docs, tests, and nearby implementation files
 
+`docs/archive/` holds historical records only. Exclude it from routine scans;
+read `docs/archive/LEDGER.md` first and open a named entry only for provenance.
+
 ## Private agent-skills catalog
 
 For a task that may match a reusable workflow — audit, repair, planning,

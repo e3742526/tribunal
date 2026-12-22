@@ -14,5 +14,10 @@
   and extraction.
 - [Proposals](proposals/): not-yet-implemented plans, e.g. the multi-agent
   research-team fork proposal.
-- [Build record](build/): gate state, requirements, risks, defects, audits, and
-  evidence.
+- Living ledgers: [defects](build/defect-ledger.md), [plan changes](build/plan-changes.md)
+  and [risk register](build/risk-register.md).
+
+## Historical records
+
+- [Archive ledger](archive/LEDGER.md): v0.1.0 gate records, session logs and the
+  2026-07-21 audit. Not current guidance; open an entry only for provenance.

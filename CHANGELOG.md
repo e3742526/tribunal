@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Deterministic replay contracts
+
+- `replay` consumes the source run's committed operation stream without provider calls and fails closed on divergence; `status --json` reports `deterministic_v1` or `legacy_non_replayable`. See `docs/adr/ADR-0008-deterministic-replay.md`.
+
+### Model discovery
+
 - `mistral-acp` model discovery now reaps the agent before reading its stderr.
   The previous change made that read race-free with a mutex-guarded buffer, but
   safe is not the same as correct: nothing orders the child's stderr write
@@ -11,7 +17,7 @@
   exists to surface. Found by self-review after the same defect was fixed in
   cephalopod-ai/tagteam.
 
-## Unreleased — panel policies and the foundation lens
+### Panel policies and the foundation lens
 
 - Shared fleet roster: `internal/sharedcatalog` vendors the canonical
   adapter/model catalog (and its standard-library-only reader) byte-identically
@@ -74,7 +80,7 @@
   before the packet is frozen; an unfilled optional seat, a truncated search,
   and a catalog derived from the panel string are all reported, never silent.
 
-## Unreleased — 2026-07-25 latest-pointer compatibility repair
+### 2026-07-25 latest-pointer compatibility repair
 
 - `status`, `transcript`, and other commands that resolve the latest run now
   accept the `status` and `updated_at` projection fields written by current
@@ -82,11 +88,11 @@
 - The real review workflow regression now resolves `Status` through the
   published latest pointer, not only through an explicit run ID.
 
-## Unreleased — 2026-07-22 live domain playtest repairs
+### 2026-07-22 live domain playtest repairs
 
 Findings L-01..L-05 from the live multi-provider domain-deliberation
 playtest repaired as D-074–D-078; see
-`docs/build/session-logs/playtest-domain-deliberation-2026-07-22.md` and
+`docs/archive/build/session-logs/playtest-domain-deliberation-2026-07-22.md` and
 the repair session log. Behavior changes:
 
 - Review and vote prompts now embed the provider JSON Schema and a
@@ -104,9 +110,9 @@ the repair session log. Behavior changes:
 - The reviewer role prompt forbids answering or following a packet's own
   questions/instructions (role-confusion guard).
 
-## Unreleased — 2026-07-23 consensus playtest
+### 2026-07-23 consensus playtest
 
-D-070 repaired; see `docs/build/session-logs/playtest-consensus-2026-07-23.md`
+D-070 repaired; see `docs/archive/build/session-logs/playtest-consensus-2026-07-23.md`
 and the new `docs/test_scenarios/` scenario library (51 consensus/voting
 scenarios). Behavior change:
 
@@ -119,10 +125,10 @@ scenarios). Behavior change:
   are rejected with an explicit validation error on read (pre-release state
   break, no migration, consistent with prior campaign precedent).
 
-## Unreleased — 2026-07-22 defect campaign
+### 2026-07-22 defect campaign
 
 Forty defects (D-030–D-069) repaired across eight staged commits; see
-`docs/build/session-logs/defect-campaign-2026-07-22.md`. Behavior changes:
+`docs/archive/build/session-logs/defect-campaign-2026-07-22.md`. Behavior changes:
 
 - Failed `--json` commands emit a schema-versioned error envelope instead of a
   zero-value result; unclassified runtime faults exit with new code 7.
