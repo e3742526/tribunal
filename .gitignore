@@ -7,3 +7,15 @@ coverage.out
 .tribunal.toml
 docs/polish/
 .dory/
+
+# Local audit report & non-critical privacy/hygiene ignores
+PUBLIC_RELEASE_AUDIT_REPORT.md
+._*
+.env.local
+.env.*.local
+.claude/
+.codex/
+.cursor/
+.gemini/
+.antigravity/
+.muninn/

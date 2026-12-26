@@ -1,7 +1,7 @@
 # Tribunal cross-lens audit report
 
 Audit date: 2026-07-21  
-Repository: `/Users/eric/Work/vscode/tribunal`  
+Repository: `<HOME>/Work/vscode/tribunal`  
 Revision: `4a8003c790857fbc3d7c5d7adacebda6fe030f32`  
 Authority: read-only source audit; report artifacts only  
 Catalog skills: `audit-architecture-drift`, `audit-failsafe-readiness`, `audit-security`, `audit-security-llm`

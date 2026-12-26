@@ -11,6 +11,15 @@ wins. Rationale and non-binding working practices live in
 
 ### Binding rules
 
+- **Protect sensitive data and PII with `.gitignore`.** Whenever sensitive
+  data or personally identifiable information (PII) is involved — including
+  real names, personal or family emails, phone numbers, addresses,
+  credentials, signing profiles or certificates, device IDs, local machine
+  paths, private logs, exports, or audit reports — keep it out of tracked
+  files. Ensure repository-owned `.gitignore` rules cover those paths before
+  creating, writing, or staging files, and verify both ignore matching
+  (`git check-ignore`) and index absence (`git ls-files`). Use synthetic
+  examples in tracked code, tests, fixtures, and documentation.
 - Inspect before modifying. Do not invent APIs, files, config keys, commands,
   or paths without verifying they fit the repo.
 - Preserve existing naming, formatting, architecture, and test conventions
